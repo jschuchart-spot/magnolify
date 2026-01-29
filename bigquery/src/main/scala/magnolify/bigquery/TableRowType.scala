@@ -35,6 +35,25 @@ class description(description: String) extends StaticAnnotation with Serializabl
   override def toString: String = description
 }
 
+/**
+ * Annotation to mark a case class as representing a BigQuery RANGE type.
+ *
+ * Requirements:
+ *   - Case class must have exactly 2 fields named "start" and "end"
+ *   - Both fields must be Option[T] where T is a supported temporal type
+ *   - The RANGE subtype is inferred from the field type:
+ *     - Option[Instant] or Option[joda.Instant] → RANGE<TIMESTAMP>
+ *     - Option[LocalDate] or Option[joda.LocalDate] → RANGE<DATE>
+ *     - Option[LocalDateTime] or Option[joda.LocalDateTime] → RANGE<DATETIME>
+ *
+ * Example:
+ * {{{
+ * @BQRange
+ * case class DateRange(start: Option[LocalDate], end: Option[LocalDate])
+ * }}}
+ */
+class BQRange extends StaticAnnotation with Serializable
+
 sealed trait TableRowType[T] extends Converter[T, TableRow, TableRow] {
   def schema: TableSchema
   def description: String
@@ -100,7 +119,87 @@ object TableRowField {
   type Typeclass[T] = TableRowField[T]
 
   def join[T](caseClass: CaseClass[Typeclass, T]): TableRowField[T] = {
-    if (caseClass.isValueClass) {
+    // Check if this is a @BQRange annotated case class
+    val isRange = caseClass.annotations.exists(_.isInstanceOf[BQRange])
+
+    if (isRange) {
+      // Validate structure: must have exactly 2 fields named "start" and "end"
+      require(
+        caseClass.parameters.size == 2,
+        s"@BQRange case class ${caseClass.typeName.full} must have exactly 2 fields, got ${caseClass.parameters.size}"
+      )
+
+      val params = caseClass.parameters
+      val startParam = params.find(_.label == "start")
+      val endParam = params.find(_.label == "end")
+
+      require(
+        startParam.isDefined && endParam.isDefined,
+        s"@BQRange case class ${caseClass.typeName.full} must have fields named 'start' and 'end'"
+      )
+
+      val start = startParam.get
+      val end = endParam.get
+
+      // Get the schema type from the start and end fields (should be Option[T])
+      // The fields will have NULLABLE mode, and we need to extract the base type
+      val startFieldSchema = start.typeclass.fieldSchema(CaseMapper.identity)
+      val startBaseType = startFieldSchema.getType
+
+      val endFieldSchema = end.typeclass.fieldSchema(CaseMapper.identity)
+      val endBaseType = endFieldSchema.getType
+
+      // Validate that start and end have the same type
+      require(
+        startBaseType == endBaseType,
+        s"@BQRange case class ${caseClass.typeName.full} has differing types for `start` and `end` fields."
+      )
+
+      // Map base type to RANGE type
+      val rangeType = startBaseType match {
+        case "TIMESTAMP" => "RANGE<TIMESTAMP>"
+        case "DATE"      => "RANGE<DATE>"
+        case "DATETIME"  => "RANGE<DATETIME>"
+        case other       =>
+          throw new IllegalArgumentException(
+            s"@BQRange case class ${caseClass.typeName.full} has unsupported field type '$other'. " +
+              s"Supported types: TIMESTAMP, DATE, DATETIME"
+          )
+      }
+
+      // Return a Generic TableRowField that handles RANGE serialization
+      new Generic[T] {
+        override protected def buildSchema(cm: CaseMapper): TableFieldSchema =
+          new TableFieldSchema().setType(rangeType).setMode("REQUIRED")
+
+        override def from(v: Any)(cm: CaseMapper): T = {
+          val (startStr, endStr) = TimestampConverter.parseRangeString(v.toString)
+
+          caseClass.construct { p =>
+            p.label match {
+              case "start" =>
+                // The typeclass is TableRowField[Option[T]], which expects Any and handles null as None
+                start.typeclass.fromAny(startStr.orNull)(cm)
+              case "end" =>
+                end.typeclass.fromAny(endStr.orNull)(cm)
+              case _ => throw new IllegalStateException(s"Unexpected field: ${p.label}")
+            }
+          }
+        }
+
+        override def to(v: T)(cm: CaseMapper): Any = {
+          // Convert to strings using the typeclass
+          // start.dereference(v) gives us Option[T], we pass that to the typeclass
+          val startResult = start.typeclass.to(start.dereference(v))(cm)
+          val startStr = Option(startResult).map(_.toString)
+
+          val endResult = end.typeclass.to(end.dereference(v))(cm)
+          val endStr = Option(endResult).map(_.toString)
+
+          TimestampConverter.formatRangeString(startStr, endStr)
+        }
+      }
+    } else if (caseClass.isValueClass) {
       val p = caseClass.parameters.head
       val tc = p.typeclass
       new TableRowField[T] {
@@ -142,6 +241,25 @@ object TableRowField {
               case _            => Seq(n)
             }
           } yield f
+        }
+
+        // Check if this Record is RANGE-compatible (has exactly 2 fields named "start" and "end")
+        private val isRangeCompatible: Boolean = {
+          caseClass.parameters.size == 2 &&
+          caseClass.parameters.exists(_.label == "start") &&
+          caseClass.parameters.exists(_.label == "end")
+        }
+
+        override def fromAny(v: Any)(cm: CaseMapper): T = v match {
+          // If input is a RANGE string and this case class is RANGE-compatible, parse it
+          case s: String if isRangeCompatible && s.trim.startsWith("[") && s.trim.endsWith(")") =>
+            val (startStr, endStr) = TimestampConverter.parseRangeString(s)
+            // Create a synthetic map with "start" and "end" fields
+            val map = new ju.HashMap[String, AnyRef]()
+            map.put(cm.map("start"), startStr.orNull)
+            map.put(cm.map("end"), endStr.orNull)
+            from(map)(cm)
+          case _ => super.fromAny(v)(cm)
         }
 
         override def from(v: ju.Map[String, AnyRef])(cm: CaseMapper): T =

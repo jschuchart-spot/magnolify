@@ -206,13 +206,19 @@ case class BigQueryTypes(
   t: LocalTime,
   dt: LocalDateTime,
   bd: BigDecimal,
-  bn: BigNumeric
+  bn: BigNumeric,
+  tr: TimestampRange,
+  dr: DateRange,
+  dtr: DateTimeRange
 )
 case class BigQueryJoda(
   i: joda.Instant,
   d: joda.LocalDate,
   t: joda.LocalTime,
-  dt: joda.LocalDateTime
+  dt: joda.LocalDateTime,
+  tr: JodaTimestampRange,
+  dr: JodaDateRange,
+  dtr: JodaDateTimeRange
 )
 case class BigDec(bd: BigDecimal)
 case class BigNum(bn: BigNumeric)

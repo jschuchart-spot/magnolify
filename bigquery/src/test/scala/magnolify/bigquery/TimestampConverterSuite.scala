@@ -156,4 +156,141 @@ class TimestampConverterSuite extends munit.ScalaCheckSuite {
     val dtShortRoundtrip = TimestampConverter.toLocalDateTime(dtShort)
     assertEquals(dtShortRoundtrip, nanosShortDT)
   }
+
+  test("parseRangeString - bounded range") {
+    val (start, end) = TimestampConverter.parseRangeString("[2024-01-01, 2024-12-31)")
+    assertEquals(start, Some("2024-01-01"))
+    assertEquals(end, Some("2024-12-31"))
+  }
+
+  test("parseRangeString - lower bounded only") {
+    val (start, end) = TimestampConverter.parseRangeString("[2024-01-01, UNBOUNDED)")
+    assertEquals(start, Some("2024-01-01"))
+    assertEquals(end, None)
+  }
+
+  test("parseRangeString - upper bounded only") {
+    val (start, end) = TimestampConverter.parseRangeString("[UNBOUNDED, 2024-12-31)")
+    assertEquals(start, None)
+    assertEquals(end, Some("2024-12-31"))
+  }
+
+  test("parseRangeString - fully unbounded") {
+    val (start, end) = TimestampConverter.parseRangeString("[UNBOUNDED, UNBOUNDED)")
+    assertEquals(start, None)
+    assertEquals(end, None)
+  }
+
+  test("parseRangeString - NULL keyword support") {
+    val (start1, end1) = TimestampConverter.parseRangeString("[NULL, 2024-12-31)")
+    assertEquals(start1, None)
+    assertEquals(end1, Some("2024-12-31"))
+
+    val (start2, end2) = TimestampConverter.parseRangeString("[2024-01-01, NULL)")
+    assertEquals(start2, Some("2024-01-01"))
+    assertEquals(end2, None)
+
+    val (start3, end3) = TimestampConverter.parseRangeString("[NULL, NULL)")
+    assertEquals(start3, None)
+    assertEquals(end3, None)
+  }
+
+  test("parseRangeString - whitespace handling") {
+    val (start, end) = TimestampConverter.parseRangeString("  [  2024-01-01  ,  2024-12-31  )  ")
+    assertEquals(start, Some("2024-01-01"))
+    assertEquals(end, Some("2024-12-31"))
+  }
+
+  test("parseRangeString - any values in brackets possible") {
+    val (start, end) = TimestampConverter.parseRangeString("[hello,world)")
+    assertEquals(start, Some("hello"))
+    assertEquals(end, Some("world"))
+  }
+
+  test("parseRangeString - invalid format - missing brackets") {
+    intercept[IllegalArgumentException] {
+      TimestampConverter.parseRangeString("2024-01-01, 2024-12-31")
+    }
+  }
+
+  test("parseRangeString - invalid format - missing opening bracket") {
+    intercept[IllegalArgumentException] {
+      TimestampConverter.parseRangeString("2024-01-01, 2024-12-31)")
+    }
+  }
+
+  test("parseRangeString - invalid format - missing closing bracket") {
+    intercept[IllegalArgumentException] {
+      TimestampConverter.parseRangeString("[2024-01-01, 2024-12-31")
+    }
+  }
+
+  test("parseRangeString - invalid format - missing comma") {
+    intercept[IllegalArgumentException] {
+      TimestampConverter.parseRangeString("[2024-01-01 2024-12-31)")
+    }
+  }
+
+  test("formatRangeString - bounded range") {
+    val result = TimestampConverter.formatRangeString(Some("2024-01-01"), Some("2024-12-31"))
+    assertEquals(result, "[2024-01-01, 2024-12-31)")
+  }
+
+  test("formatRangeString - lower bounded only") {
+    val result = TimestampConverter.formatRangeString(Some("2024-01-01"), None)
+    assertEquals(result, "[2024-01-01, UNBOUNDED)")
+  }
+
+  test("formatRangeString - upper bounded only") {
+    val result = TimestampConverter.formatRangeString(None, Some("2024-12-31"))
+    assertEquals(result, "[UNBOUNDED, 2024-12-31)")
+  }
+
+  test("formatRangeString - fully unbounded") {
+    val result = TimestampConverter.formatRangeString(None, None)
+    assertEquals(result, "[UNBOUNDED, UNBOUNDED)")
+  }
+
+  test("formatRangeString - any values possible") {
+    val result = TimestampConverter.formatRangeString(
+      Some("hello"),
+      Some("world")
+    )
+    assertEquals(result, "[hello, world)")
+  }
+
+  test("RANGE round-trip - bounded") {
+    val original = "[2024-01-01, 2024-12-31)"
+    val (start, end) = TimestampConverter.parseRangeString(original)
+    val roundtrip = TimestampConverter.formatRangeString(start, end)
+    assertEquals(roundtrip, original)
+  }
+
+  test("RANGE round-trip - lower bounded") {
+    val original = "[2024-01-01, UNBOUNDED)"
+    val (start, end) = TimestampConverter.parseRangeString(original)
+    val roundtrip = TimestampConverter.formatRangeString(start, end)
+    assertEquals(roundtrip, original)
+  }
+
+  test("RANGE round-trip - upper bounded") {
+    val original = "[UNBOUNDED, 2024-12-31)"
+    val (start, end) = TimestampConverter.parseRangeString(original)
+    val roundtrip = TimestampConverter.formatRangeString(start, end)
+    assertEquals(roundtrip, original)
+  }
+
+  test("RANGE round-trip - fully unbounded") {
+    val original = "[UNBOUNDED, UNBOUNDED)"
+    val (start, end) = TimestampConverter.parseRangeString(original)
+    val roundtrip = TimestampConverter.formatRangeString(start, end)
+    assertEquals(roundtrip, original)
+  }
+
+  test("RANGE round-trip - NULL normalizes to UNBOUNDED") {
+    val original = "[NULL, NULL)"
+    val (start, end) = TimestampConverter.parseRangeString(original)
+    val roundtrip = TimestampConverter.formatRangeString(start, end)
+    assertEquals(roundtrip, "[UNBOUNDED, UNBOUNDED)")
+  }
 }

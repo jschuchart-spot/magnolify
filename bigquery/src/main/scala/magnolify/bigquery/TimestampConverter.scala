@@ -152,4 +152,58 @@ private object TimestampConverter {
   def toLocalDateTime(v: Any): LocalDateTime =
     LocalDateTime.from(datetimeFormatter.parse(v.toString))
   def fromLocalDateTime(dt: LocalDateTime): Any = toDatetimeFormatter.format(dt)
+
+  // RANGE<T> string parsing/formatting
+  // BigQuery RANGE format: "[start, end)" where [ is inclusive and ) is exclusive
+  // UNBOUNDED is used for NULL bounds
+  private val UnboundedKeyword: String = "UNBOUNDED"
+  private val isUnbounded: Set[String] = Set("UNBOUNDED", "NULL")
+
+  /**
+   * Parse a BigQuery RANGE string into start and end components.
+   *
+   * Examples:
+   *   - "[2020-01-01, 2020-12-31)" → (Some("2020-01-01"), Some("2020-12-31"))
+   *   - "[2020-01-01, UNBOUNDED)" → (Some("2020-01-01"), None)
+   *   - "[2020-01-01, NULL)" → (Some("2020-01-01"), None)
+   *   - "[UNBOUNDED, 2020-12-31)" → (None, Some("2020-12-31"))
+   *   - "[NULL, 2020-12-31)" → (None, Some("2020-12-31"))
+   *   - "[UNBOUNDED, UNBOUNDED)" → (None, None)
+   *   - "[NULL, NULL)" → (None, None)
+   */
+  def parseRangeString(s: String): (Option[String], Option[String]) = {
+    val trimmed = s.trim
+    require(
+      trimmed.startsWith("[") && trimmed.endsWith(")"),
+      s"Invalid RANGE format: expected '[start, end)' but got '$s'"
+    )
+
+    val content = trimmed.substring(1, trimmed.length - 1) // Remove [ and )
+    val parts = content.split(",", 2).map(_.trim)
+
+    require(
+      parts.length == 2,
+      s"Invalid RANGE format: expected two values but got '${parts.mkString(",")}'"
+    )
+
+    val start = if (isUnbounded(parts(0))) None else Some(parts(0))
+    val end = if (isUnbounded(parts(1))) None else Some(parts(1))
+
+    (start, end)
+  }
+
+  /**
+   * Format start and end components into a BigQuery RANGE string.
+   *
+   * Examples:
+   *   - (Some("2020-01-01"), Some("2020-12-31")) → "[2020-01-01, 2020-12-31)"
+   *   - (Some("2020-01-01"), None) → "[2020-01-01, UNBOUNDED)"
+   *   - (None, Some("2020-12-31")) → "[UNBOUNDED, 2020-12-31)"
+   *   - (None, None) → "[UNBOUNDED, UNBOUNDED)"
+   */
+  def formatRangeString(start: Option[String], end: Option[String]): String = {
+    val startStr = start.getOrElse(UnboundedKeyword)
+    val endStr = end.getOrElse(UnboundedKeyword)
+    s"[$startStr, $endStr)"
+  }
 }
