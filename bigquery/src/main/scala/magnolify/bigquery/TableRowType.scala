@@ -365,6 +365,33 @@ object TableRowField {
       jodaLocalDateTimeToLocalDateTime
     )
 
+  implicit val trfJodaInterval: TableRowField[joda.Interval] = new Generic[joda.Interval] {
+    override protected def buildSchema(cm: CaseMapper): TableFieldSchema =
+      new TableFieldSchema().setType("RANGE<DATETIME>").setMode("REQUIRED")
+
+    override def from(v: Any)(cm: CaseMapper): joda.Interval = {
+      val (startStr, endStr) = TimestampConverter.parseRangeString(v.toString)
+      val start =
+        startStr.map(s => localDateTimeToJodaLocalDateTime(TimestampConverter.toLocalDateTime(s)))
+      val end =
+        endStr.map(s => localDateTimeToJodaLocalDateTime(TimestampConverter.toLocalDateTime(s)))
+      localDateTimeTupleToJodaInterval((start, end))
+    }
+
+    override def to(v: joda.Interval)(cm: CaseMapper): Any = {
+      val (start, end) = jodaIntervalToLocalDateTimeTuple(v)
+      val startStr =
+        start.map(jldt =>
+          TimestampConverter.fromLocalDateTime(jodaLocalDateTimeToLocalDateTime(jldt)).toString
+        )
+      val endStr =
+        end.map(jldt =>
+          TimestampConverter.fromLocalDateTime(jodaLocalDateTimeToLocalDateTime(jldt)).toString
+        )
+      TimestampConverter.formatRangeString(startStr, endStr)
+    }
+  }
+
   implicit def trfOption[T](implicit f: TableRowField[T]): TableRowField[Option[T]] =
     new Aux[Option[T], f.FromT, f.ToT] {
       override protected def buildSchema(cm: CaseMapper): TableFieldSchema =

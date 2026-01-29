@@ -62,6 +62,7 @@ object TestEq {
   implicit lazy val eqJodaLocalDateTime: Eq[joda.LocalDateTime] = Eq.fromUniversalEquals
   implicit lazy val eqJodaDuration: Eq[joda.Duration] = Eq.fromUniversalEquals
   implicit lazy val eqJodaInstant: Eq[joda.Instant] = Eq.fromUniversalEquals
+  implicit lazy val eqJodaInterval: Eq[joda.Interval] = Eq.fromUniversalEquals
 
   // enum
   implicit lazy val eqJavaEnum: Eq[JavaEnums.Color] = Eq.fromUniversalEquals

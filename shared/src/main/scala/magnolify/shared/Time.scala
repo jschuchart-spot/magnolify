@@ -244,4 +244,30 @@ object Time {
     joda.Duration.millis(NANOSECONDS.toMillis(nanos))
   @inline def nanosFromJodaDuration(d: joda.Duration): Long =
     Math.multiplyExact(d.getMillis, MILLISECONDS.toNanos(1L))
+
+  // Interval /////////////////////////////////////////////////////
+  /**
+   * Convert joda.Interval to a tuple of optional joda.LocalDateTimes. Returns (Some(start),
+   * Some(end)) for bounded intervals. Null start or end becomes None.
+   */
+  @inline def jodaIntervalToLocalDateTimeTuple(
+    interval: joda.Interval
+  ): (Option[joda.LocalDateTime], Option[joda.LocalDateTime]) = {
+    val start = Option(interval.getStart).map(_.toLocalDateTime)
+    val end = Option(interval.getEnd).map(_.toLocalDateTime)
+    (start, end)
+  }
+
+  /**
+   * Convert a tuple of optional joda.LocalDateTimes to a joda.Interval. None values are treated as
+   * unbounded (null in Joda-Time). Note: Joda-Time Interval constructor accepts null for unbounded
+   * ranges.
+   */
+  @inline def localDateTimeTupleToJodaInterval(
+    tuple: (Option[joda.LocalDateTime], Option[joda.LocalDateTime])
+  ): joda.Interval = {
+    val start = tuple._1.map(_.toDateTime(joda.DateTimeZone.UTC))
+    val end = tuple._2.map(_.toDateTime(joda.DateTimeZone.UTC))
+    new joda.Interval(start.orNull, end.orNull)
+  }
 }

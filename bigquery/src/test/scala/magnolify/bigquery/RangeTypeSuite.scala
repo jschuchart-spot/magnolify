@@ -252,6 +252,53 @@ class RangeTypeSuite extends MagnolifySuite {
 
     assertEquals(deserialized, range)
   }
+
+  test("Joda-Time Interval - bounded") {
+    val start = joda.DateTime.parse("2024-01-01T12:00:00Z")
+    val end = joda.DateTime.parse("2024-01-01T13:00:00Z")
+    val interval = new joda.Interval(start, end)
+
+    val trf = TableRowField[joda.Interval]
+    val serialized = trf.to(interval)(CaseMapper.identity)
+    val deserialized = trf.fromAny(serialized)(CaseMapper.identity)
+
+    assertEquals(deserialized, interval)
+  }
+
+  test("Joda-Time Interval - round trip") {
+    val start = joda.DateTime.parse("2024-06-01T09:00:00Z")
+    val end = joda.DateTime.parse("2024-06-30T17:00:00Z")
+    val interval = new joda.Interval(start, end)
+
+    val trf = TableRowField[joda.Interval]
+    val serialized = trf.to(interval)(CaseMapper.identity)
+    val deserialized = trf.fromAny(serialized)(CaseMapper.identity)
+
+    assertEquals(deserialized.getStart, start)
+    assertEquals(deserialized.getEnd, end)
+  }
+
+  test("Joda-Time Interval - in case class") {
+    case class Event(name: String, timeRange: joda.Interval)
+
+    val start = joda.DateTime.parse("2024-01-01T09:00:00Z")
+    val end = joda.DateTime.parse("2024-01-01T17:00:00Z")
+    val event = Event("Conference", new joda.Interval(start, end))
+
+    val trf = TableRowField[Event]
+    val serialized = trf.to(event)(CaseMapper.identity)
+    val deserialized = trf.fromAny(serialized)(CaseMapper.identity)
+
+    assertEquals(deserialized, event)
+  }
+
+  test("Joda-Time Interval - schema validation") {
+    val trf = TableRowField[joda.Interval]
+    val schema = trf.fieldSchema(CaseMapper.identity)
+
+    assertEquals(schema.getType, "RANGE<DATETIME>")
+    assertEquals(schema.getMode, "REQUIRED")
+  }
 }
 
 // Invalid test cases

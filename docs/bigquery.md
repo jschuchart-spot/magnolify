@@ -156,3 +156,32 @@ val range = JodaDateRange(
   Some(LocalDate.parse("2024-12-31"))
 )
 ```
+
+Additionally, `org.joda.time.Interval` has direct support for `RANGE<DATETIME>`:
+
+```scala mdoc:compile-only
+import magnolify.bigquery._
+import org.joda.time.{DateTime, DateTimeZone, Interval}
+
+case class Event(
+  id: Long,
+  timeWindow: Interval  // Maps directly to RANGE<DATETIME>
+)
+
+val trt = TableRowType[Event]
+val event = Event(
+  id = 1,
+  timeWindow = new Interval(
+    DateTime.parse("2024-01-01T00:00:00Z"),
+    DateTime.parse("2024-12-31T23:59:59Z")
+  )
+)
+
+// Serialize to BigQuery TableRow
+val tableRow = trt(event)
+
+// Deserialize back
+val copy = trt(tableRow)
+```
+
+Note: `joda.Interval` requires both start and end to be valid `DateTime` values. For unbounded ranges (with `None` for start or end), use the `@BQRange` annotation approach shown above.

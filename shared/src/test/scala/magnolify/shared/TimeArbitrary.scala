@@ -60,5 +60,11 @@ trait TimeArbitrary {
     Arbitrary(Gen.posNum[Long].map(joda.Duration.millis))
   implicit val arbJodaInstant: Arbitrary[joda.Instant] =
     Arbitrary(Gen.posNum[Long].map(l => new joda.Instant(l)))
+  implicit val arbJodaInterval: Arbitrary[joda.Interval] = Arbitrary {
+    for {
+      start <- Arbitrary.arbitrary[joda.DateTime]
+      durationMillis <- Gen.posNum[Long]
+    } yield new joda.Interval(start, start.plus(durationMillis))
+  }
 
 }

@@ -218,7 +218,8 @@ case class BigQueryJoda(
   dt: joda.LocalDateTime,
   tr: JodaTimestampRange,
   dr: JodaDateRange,
-  dtr: JodaDateTimeRange
+  dtr: JodaDateTimeRange,
+  interval: joda.Interval
 )
 case class BigDec(bd: BigDecimal)
 case class BigNum(bn: BigNumeric)
